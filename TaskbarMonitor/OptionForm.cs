@@ -112,6 +112,9 @@ namespace TaskbarMonitor
 
             this.editHistorySize.Value = this.Options.HistorySize;
             this.editPollTime.Value = this.Options.PollTime;
+            this.editFontSize.Value = Math.Max(this.editFontSize.Minimum, Math.Min(this.editFontSize.Maximum, (decimal)this.Options.FontSize));
+            this.Theme.TitleSize = (float)this.editFontSize.Value;
+            this.Theme.CurrentValueSize = (float)this.editFontSize.Value;
             this.listThemeType.Text = this.Options.ThemeType.ToString();
             this.listCounters.DataSource = this.Options.CounterOptions.OrderBy(x => x.Value.Order).Select(x=> x.Key).ToList();
             var items = Enum.GetValues(typeof(CounterOptions.DisplayType)).OfType<CounterOptions.DisplayType>().ToList();
@@ -205,6 +208,33 @@ namespace TaskbarMonitor
             if (initializing) return;
             Options.PollTime = Convert.ToInt32(editPollTime.Value);
             UpdatePreview();
+        }
+
+        private void editFontSize_ValueChanged(object sender, EventArgs e)
+        {
+            if (initializing) return;
+            ApplyFontSize((float)editFontSize.Value);
+            UpdatePreview();
+        }
+
+        private void ApplyFontSize(float size)
+        {
+            Options.FontSize = size;
+            Theme.TitleSize = size;
+            Theme.CurrentValueSize = size;
+            UpdateFontSizeLabels();
+        }
+
+        private void UpdateFontSizeLabels()
+        {
+            if (linkTitleFont == null || linkCurrentValueFont == null || this.Theme == null)
+                return;
+
+            ChosenTitleFont = new Font(this.Theme.TitleFont, this.Theme.TitleSize, FontStyle.Bold);
+            linkTitleFont.Text = ChosenTitleFont.Name + ", " + ChosenTitleFont.Size + "pt";
+
+            ChosenCurrentValueFont = new Font(this.Theme.CurrentValueFont, this.Theme.CurrentValueSize, FontStyle.Bold);
+            linkCurrentValueFont.Text = ChosenCurrentValueFont.Name + ", " + Math.Round(ChosenCurrentValueFont.Size) + "pt";
         }
 
         private void ListCounters_SelectedIndexChanged(object sender, EventArgs e)
@@ -648,10 +678,20 @@ namespace TaskbarMonitor
             {                
                 this.Theme.TitleFont = ChosenTitleFont.Name;
                 this.Theme.TitleFontStyle = ChosenTitleFont.Style;
-                this.Theme.TitleSize = ChosenTitleFont.Size;
+                SyncFontSizeFromChooser(ChosenTitleFont.Size);
             }
 
             UpdatePreview();
+        }
+
+        private void SyncFontSizeFromChooser(float size)
+        {
+            decimal clamped = Math.Max(this.editFontSize.Minimum, Math.Min(this.editFontSize.Maximum, (decimal)size));
+            bool wasInitializing = initializing;
+            initializing = true;
+            this.editFontSize.Value = clamped;
+            initializing = wasInitializing;
+            ApplyFontSize((float)clamped);
         }
 
         private void linkCurrentValueFont_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
@@ -661,7 +701,7 @@ namespace TaskbarMonitor
             {
                 this.Theme.CurrentValueFont = ChosenCurrentValueFont.Name;
                 this.Theme.CurrentValueFontStyle = ChosenCurrentValueFont.Style;
-                this.Theme.CurrentValueSize = ChosenCurrentValueFont.Size;
+                SyncFontSizeFromChooser(ChosenCurrentValueFont.Size);
             }
 
             UpdatePreview();

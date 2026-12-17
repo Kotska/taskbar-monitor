@@ -111,7 +111,8 @@ namespace TaskbarMonitor
                     }
                     else if (WindowsInformation.IsWindows11_22621())
                     {
-                        offset = new Rectangle(0, 0, 100, 0);
+                        // secondary taskbars have no clock child window on 22H2+; reserve room for the clock scaled by that monitor's DPI
+                        offset = new Rectangle(0, 0, (int)Math.Round(100 * BLL.Win32Api.GetWindowDpiScale(taskbar.TargetWnd)), 0);
                     }
                 }
             }
@@ -260,6 +261,7 @@ namespace TaskbarMonitor
             var rectTray = trayArea != null ? BLL.Win32Api.GetWindowSize(trayArea.Handle) : Rectangle.Empty;
 
             var taskbarMonitorControl = new SystemWatcherControl(this.Monitor);
+            taskbarMonitorControl.TaskbarHandle = taskbarArea.Handle;
             tb.TaskbarMonitorControl = taskbarMonitorControl;
             taskbarMonitorControl.Name = "taskbarMonitorFor" + taskbarArea.Handle;
             // taskbarMonitorControl.Left = rect.Width - taskbarMonitorControl.Width - rectTray.Width;
@@ -276,6 +278,7 @@ namespace TaskbarMonitor
             //Win32Api.SetWindowPos(taskbarMonitorControl.Handle,  new IntPtr(-1), 0, 0, 0, 0,
             //0x0001 | 0x0002 | 0x0040);
             taskbarMonitorControl.Show();
+            taskbarMonitorControl.RefreshLayout();
 
             UpdatePosition(tb);
 
@@ -287,6 +290,7 @@ namespace TaskbarMonitor
             foreach (var taskbar in this.TaskbarList)
             {
                 taskbar.TaskbarMonitorControl.ApplyOptions(options);
+                UpdatePosition(taskbar, true);
             }
             return true;
         }

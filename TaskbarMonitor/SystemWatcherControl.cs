@@ -59,11 +59,102 @@ namespace TaskbarMonitor
                 //return Counters.Count;
             }
         }
+
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public IntPtr TaskbarHandle
+        {
+            get
+            {
+                return taskbarHandle;
+            }
+            set
+            {
+                taskbarHandle = value;
+                if (Options != null && !PreviewMode)
+                {
+                    AdjustControlSize();
+                    Invalidate();
+                }
+            }
+        }
+
+        public void RefreshLayout()
+        {
+            if (PreviewMode)
+                return;
+            AdjustControlSize();
+            Invalidate();
+        }
+
+        private void UpdateDpiScale()
+        {
+            float newScale;
+            if (PreviewMode)
+            {
+                // The preview box may have been scaled by WinForms when the settings form
+                // moved between monitors; derive the preview scale from its scaled height (30 = 100%).
+                newScale = this.Height > 0 ? this.Height / 30f : 1f;
+            }
+            else
+            {
+                int dpi = 0;
+                if (taskbarHandle != IntPtr.Zero)
+                    dpi = BLL.Win32Api.GetWindowDpi(taskbarHandle);
+                if (dpi <= 0 && IsHandleCreated)
+                    dpi = DeviceDpi;
+                if (dpi <= 0)
+                    dpi = 96;
+                newScale = dpi / BaseDpi;
+            }
+            if (Math.Abs(newScale - dpiScale) > 0.001f)
+            {
+                dpiScale = newScale;
+                UpdateFonts();
+            }
+        }
+
+        private void UpdateFonts()
+        {
+            if (defaultTheme == null)
+                return;
+
+            // Theme font sizes are in points at 96 DPI. Create pixel-sized fonts ourselves
+            // because Graphics.DpiX/Y can report the system DPI instead of the monitor DPI
+            // (e.g. when double-buffered painting a control hosted in another monitor's taskbar).
+            float titlePoints = Options != null && Options.FontSize > 0 ? Options.FontSize : defaultTheme.TitleSize;
+            float counterPoints = Options != null && Options.FontSize > 0 ? Options.FontSize : defaultTheme.CurrentValueSize;
+            float titlePixels = titlePoints * (BaseDpi / 72f) * dpiScale;
+            float counterPixels = counterPoints * (BaseDpi / 72f) * dpiScale;
+
+            fontTitle?.Dispose();
+            fontCounter?.Dispose();
+            fontTitle = new Font(defaultTheme.TitleFont, Math.Max(1f, titlePixels), defaultTheme.TitleFontStyle, GraphicsUnit.Pixel);
+            fontCounter = new Font(defaultTheme.CurrentValueFont, Math.Max(1f, counterPixels), defaultTheme.CurrentValueFontStyle, GraphicsUnit.Pixel);
+        }
+
+        private int ScalePx(float value)
+        {
+            return (int)Math.Round(value * dpiScale);
+        }
+
+        private int GetHistoryWidth()
+        {
+            return ScalePx(Options.HistorySize);
+        }
+
+        private int GetCounterWidth()
+        {
+            return ScalePx(Options.HistorySize + 10);
+        }
         
         System.Drawing.Font fontCounter;
         Font fontTitle;
         int lastSize = 30;
         bool mouseOver = false;
+        private const float BaseDpi = 96f;
+        private float dpiScale = 1f;
+        private IntPtr taskbarHandle = IntPtr.Zero;
         public GraphTheme customTheme;
         GraphTheme darkTheme;
         GraphTheme lightTheme;
@@ -94,6 +185,8 @@ namespace TaskbarMonitor
         public void AttachMonitor(Monitor monitor)
         {
             Disposed += OnDispose;
+            this.DpiChangedAfterParent -= SystemWatcherControl_DpiChangedAfterParent;
+            this.DpiChangedAfterParent += SystemWatcherControl_DpiChangedAfterParent;
             this.Monitor = monitor;
             if (this.Monitor != null)
             {                
@@ -114,6 +207,20 @@ namespace TaskbarMonitor
                 {
                     MessageBox.Show($"Error loading SystemWatcherControl: {ex.Message}", Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
+            }
+        }
+
+        private void SystemWatcherControl_DpiChangedAfterParent(object sender, EventArgs e)
+        {
+            if (PreviewMode)
+            {
+                this.Invalidate();
+                return;
+            }
+            if (Options != null)
+            {
+                AdjustControlSize();
+                this.Invalidate();
             }
         }
 
@@ -241,8 +348,8 @@ namespace TaskbarMonitor
             this.Options = Options;
             this.defaultTheme = theme;
 
-            fontTitle = new Font(defaultTheme.TitleFont, defaultTheme.TitleSize, defaultTheme.TitleFontStyle);
-            fontCounter = new Font(defaultTheme.CurrentValueFont, defaultTheme.CurrentValueSize, defaultTheme.CurrentValueFontStyle);
+            UpdateDpiScale();
+            UpdateFonts();
 
             if (!PreviewMode)
             {
@@ -307,43 +414,55 @@ namespace TaskbarMonitor
         {
             if (PreviewMode)
                 return;
-            int taskbarWidth = GetTaskbarWidth();
-            taskbarHeight = GetTaskbarHeight();
+
+            UpdateDpiScale();
+
+            int taskbarWidth;
+            int taskbarHeightLocal;
+            GetTaskbarSize(out taskbarWidth, out taskbarHeightLocal);
+            taskbarHeight = taskbarHeightLocal;
 
             // taskbar not being shown
             if(taskbarWidth == 0 && taskbarHeight == 0)
             {
                 return;
             }
-            int minimumHeight = taskbarHeight;            
-            if (minimumHeight < 20)
-                minimumHeight = 20;
+            int minimumHeight = taskbarHeight;
+            int minimumTaskbarSize = ScalePx(20);
+            if (minimumHeight < minimumTaskbarSize)
+                minimumHeight = minimumTaskbarSize;
 
             if (taskbarWidth > 0 && taskbarHeight == 0)
                 VerticalTaskbarMode = true;
             else if (taskbarWidth == 0 && taskbarHeight > 0)
                 VerticalTaskbarMode = false;
 
-            int counterSize = (Options.HistorySize + 10);
+            int counterSize = GetCounterWidth();
+            int counterGap = counterSize - GetHistoryWidth();
             int controlWidth = counterSize * CountersCount;
             int controlHeight = minimumHeight;
 
             if (VerticalTaskbarMode && taskbarWidth < controlWidth)
             {
-                int countersPerLine = Convert.ToInt32(Math.Floor((float)taskbarWidth / (float)counterSize));
+                int countersPerLine = Math.Max(1, Convert.ToInt32(Math.Floor((float)taskbarWidth / (float)counterSize)));
                 controlWidth = counterSize * countersPerLine;
-                controlHeight = Convert.ToInt32(Math.Ceiling((float)CountersCount / (float)countersPerLine)) * (30 + 10);
+                controlHeight = Convert.ToInt32(Math.Ceiling((float)CountersCount / (float)countersPerLine)) * (ScalePx(30) + counterGap);
             }
             if (VerticalTaskbarMode)
             {
-                this.Left = 5;
-                controlWidth = controlWidth - 5;
+                int margin = ScalePx(5);
+                this.Left = margin;
+                controlWidth = controlWidth - margin;
             }
             else 
             { 
-                this.Top = 1;
-                controlHeight = controlHeight - 2;
+                this.Top = ScalePx(1);
+                controlHeight = controlHeight - ScalePx(2);
             }
+            if (controlWidth < 1)
+                controlWidth = 1;
+            if (controlHeight < 1)
+                controlHeight = 1;
             if (this.Size.Width != controlWidth || this.Size.Height != controlHeight)
             {
                 this.Size = new Size(controlWidth, controlHeight);
@@ -352,9 +471,45 @@ namespace TaskbarMonitor
             }
         }
 
+        private void GetTaskbarSize(out int taskbarWidth, out int taskbarHeight)
+        {
+            taskbarWidth = 0;
+            taskbarHeight = 0;
+
+            IntPtr handle = taskbarHandle;
+            if (handle == IntPtr.Zero && AssociatedDeskband == null && IsHandleCreated)
+            {
+                IntPtr parent = BLL.Win32Api.GetParent(this.Handle);
+                if (parent != IntPtr.Zero)
+                    handle = parent;
+            }
+
+            if (handle != IntPtr.Zero)
+            {
+                var taskbarRect = BLL.Win32Api.GetWindowSize(handle);
+                if (taskbarRect.Width <= 0 || taskbarRect.Height <= 0)
+                    return;
+
+                if (taskbarRect.Width >= taskbarRect.Height)
+                    taskbarHeight = taskbarRect.Height; // horizontal taskbar (bottom/top)
+                else
+                    taskbarWidth = taskbarRect.Width; // vertical taskbar (left/right)
+                return;
+            }
+
+            // Windows 10 deskband / legacy path: use the primary monitor's taskbar
+            taskbarWidth = Screen.PrimaryScreen.Bounds.Width - Screen.PrimaryScreen.WorkingArea.Width;
+            taskbarHeight = Screen.PrimaryScreen.Bounds.Height - Screen.PrimaryScreen.WorkingArea.Height;
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
-            var maximumHeight = VerticalTaskbarMode ? 30 : this.Height;
+            UpdateDpiScale();
+            var maximumHeight = VerticalTaskbarMode ? ScalePx(30) : this.Height;
+            int historyWidth = Options != null ? GetHistoryWidth() : 0;
+            int counterWidth = Options != null ? GetCounterWidth() : 0;
+            int counterGap = counterWidth - historyWidth;
+            int textOffset = ScalePx(1);
 
             int graphPosition = 0;
             int graphPositionY = 0;
@@ -439,9 +594,9 @@ namespace TaskbarMonitor
                     var sizeTitle = formGraphics.MeasureString(ct.GetLabel(), fontTitle);
                     Dictionary<CounterOptions.DisplayPosition, float> positions = new Dictionary<CounterOptions.DisplayPosition, float>();
 
-                    positions.Add(CounterOptions.DisplayPosition.MIDDLE, (maximumHeight / 2 - sizeTitle.Height / 2) + 1 + graphPositionY);
+                    positions.Add(CounterOptions.DisplayPosition.MIDDLE, (maximumHeight / 2 - sizeTitle.Height / 2) + textOffset + graphPositionY);
                     positions.Add(CounterOptions.DisplayPosition.TOP, graphPositionY);
-                    positions.Add(CounterOptions.DisplayPosition.BOTTOM, (maximumHeight - sizeTitle.Height + 1) + graphPositionY);
+                    positions.Add(CounterOptions.DisplayPosition.BOTTOM, (maximumHeight - sizeTitle.Height + textOffset) + graphPositionY);
 
                     CounterOptions.DisplayPosition? usedPosition = null;
                     if (opt.ShowTitle == CounterOptions.DisplayType.SHOW
@@ -470,15 +625,13 @@ namespace TaskbarMonitor
                             // show shadow only on SHOW, or (HOVER and mouseover) or (HOVER and !mousever and showTitleShadow)
                             if ((opt.ShowTitle == CounterOptions.DisplayType.HOVER && opt.ShowTitleShadowOnHover) || mouseOver)
                             {
-                            int offset = 1;
-                            if (!mouseOver)
-                                offset = 0;
-                               formGraphics.DrawString(ct.GetLabel(), fontTitle, brushShadow, new RectangleF(graphPosition + (Options.HistorySize / 2) - (sizeTitle.Width / 2) + offset, positions[opt.TitlePosition] + offset, sizeTitle.Width, maximumHeight), new StringFormat());
+                            int offset = (mouseOver ? textOffset : 0);
+                               formGraphics.DrawString(ct.GetLabel(), fontTitle, brushShadow, new RectangleF(graphPosition + (historyWidth / 2) - (sizeTitle.Width / 2) + offset, positions[opt.TitlePosition] + offset, sizeTitle.Width, maximumHeight), new StringFormat());
                             }
                             // show title only on SHOW, or (HOVER and mouseover)
                             if ((opt.ShowTitle == CounterOptions.DisplayType.HOVER && mouseOver) || opt.ShowTitle == CounterOptions.DisplayType.SHOW)
                             {
-                                formGraphics.DrawString(ct.GetLabel(), fontTitle, brushTitle, new RectangleF(graphPosition + (Options.HistorySize / 2) - (sizeTitle.Width / 2), positions[opt.TitlePosition], sizeTitle.Width, maximumHeight), new StringFormat());
+                                formGraphics.DrawString(ct.GetLabel(), fontTitle, brushTitle, new RectangleF(graphPosition + (historyWidth / 2) - (sizeTitle.Width / 2), positions[opt.TitlePosition], sizeTitle.Width, maximumHeight), new StringFormat());
                             }
                         //}
                         
@@ -534,14 +687,12 @@ namespace TaskbarMonitor
                             {*/
                             if ((opt.ShowCurrentValue == CounterOptions.DisplayType.HOVER && opt.ShowCurrentValueShadowOnHover) || mouseOver)
                             {
-                                int offset = 1;
-                                if (!mouseOver)
-                                    offset = 0;
-                                formGraphics.DrawString(text, fontCounter, BrushTextShadow, new RectangleF(graphPosition + (Options.HistorySize / 2) - (sizeString.Width / 2) + offset, ypos + offset, sizeString.Width, maximumHeight), new StringFormat());
+                                int offset = (mouseOver ? textOffset : 0);
+                                formGraphics.DrawString(text, fontCounter, BrushTextShadow, new RectangleF(graphPosition + (historyWidth / 2) - (sizeString.Width / 2) + offset, ypos + offset, sizeString.Width, maximumHeight), new StringFormat());
                             }
                             if ((opt.ShowCurrentValue == CounterOptions.DisplayType.HOVER && mouseOver) || opt.ShowCurrentValue == CounterOptions.DisplayType.SHOW)
                             { 
-                                formGraphics.DrawString(text, fontCounter, BrushText, new RectangleF(graphPosition + (Options.HistorySize / 2) - (sizeString.Width / 2), ypos, sizeString.Width, maximumHeight), new StringFormat());
+                                formGraphics.DrawString(text, fontCounter, BrushText, new RectangleF(graphPosition + (historyWidth / 2) - (sizeString.Width / 2), ypos, sizeString.Width, maximumHeight), new StringFormat());
                             }
                             //}
                             BrushText.Dispose();
@@ -550,11 +701,11 @@ namespace TaskbarMonitor
                     }
 
 
-                    graphPosition += Options.HistorySize + 10;
+                    graphPosition += counterWidth;
                     if (VerticalTaskbarMode && graphPosition >= this.Size.Width)
                     {
                         graphPosition = 0;
-                        graphPositionY += (maximumHeight + 10);
+                        graphPositionY += (maximumHeight + counterGap);
                     }
 
                 }
@@ -575,15 +726,17 @@ namespace TaskbarMonitor
             if (height > Int32.MaxValue) height = Int32.MaxValue;
             int heightInt = Convert.ToInt32(Math.Round(height));
 
+            int historyWidth = GetHistoryWidth();
+            int barWidth = Math.Max(1, ScalePx(4));
             using (SolidBrush BrushBar = new SolidBrush(theme.BarColor))
             {
                 if (invertido)
-                    formGraphics.FillRectangle(BrushBar, new Rectangle(x + Options.HistorySize, maxH, 4, heightInt));
+                    formGraphics.FillRectangle(BrushBar, new Rectangle(x + historyWidth, maxH, barWidth, heightInt));
                 else
-                    formGraphics.FillRectangle(BrushBar, new Rectangle(x + Options.HistorySize, posInt, 4, heightInt));
+                    formGraphics.FillRectangle(BrushBar, new Rectangle(x + historyWidth, posInt, barWidth, heightInt));
             }
 
-            var initialGraphPosition = x + Options.HistorySize - info.History.Count;
+            var initialGraphPosition = x + historyWidth - (int)Math.Round(info.History.Count * dpiScale);
             Point[] points = new Point[info.History.Count + 2];
             int i = 0;
             int inverter = invertido ? -1 : 1;
@@ -592,22 +745,23 @@ namespace TaskbarMonitor
                 var heightItem = (item * maxH) / info.MaximumValue;
                 if (heightItem > Int32.MaxValue) height = Int32.MaxValue;
                 var convertido = Convert.ToInt32(Math.Round(heightItem));
-
+                int pointX = initialGraphPosition + (int)Math.Round(i * dpiScale);
 
                 if (invertido)
-                    points[i] = new Point(initialGraphPosition + i, 0 + convertido + y);
+                    points[i] = new Point(pointX, 0 + convertido + y);
                 else
-                    points[i] = new Point(initialGraphPosition + i, maxH - convertido + y);
+                    points[i] = new Point(pointX, maxH - convertido + y);
                 i++;
             }
+            int closingX = initialGraphPosition + (int)Math.Round(i * dpiScale);
             if (invertido)
             {
-                points[i] = new Point(initialGraphPosition + i, 0 + y);
+                points[i] = new Point(closingX, 0 + y);
                 points[i + 1] = new Point(initialGraphPosition, 0 + y);
             }
             else
             {
-                points[i] = new Point(initialGraphPosition + i, maxH + y);
+                points[i] = new Point(closingX, maxH + y);
                 points[i + 1] = new Point(initialGraphPosition, maxH + y);
             }
             using (SolidBrush BrushGraph = new SolidBrush(theme.getNthColor(2, invertido ? 1 : 0)))
@@ -655,12 +809,14 @@ namespace TaskbarMonitor
                 if (height > Int32.MaxValue) height = Int32.MaxValue;
                 int heightInt = Convert.ToInt32(Math.Round(height));
 
+                int historyWidth = GetHistoryWidth();
+                int barWidth = Math.Max(1, ScalePx(4));
                 SolidBrush BrushBar = new SolidBrush(theme.BarColor);
-                formGraphics.FillRectangle(BrushBar, new Rectangle(x + Options.HistorySize, posInt, 4, heightInt));
+                formGraphics.FillRectangle(BrushBar, new Rectangle(x + historyWidth, posInt, barWidth, heightInt));
                 BrushBar.Dispose();
 
                 int i = 0;
-                var initialGraphPosition = x + Options.HistorySize - historySize;
+                var initialGraphPosition = x + historyWidth - (int)Math.Round(historySize * dpiScale);
                 Point[] points = new Point[historySize + 2];
                 foreach (var item in info)
                 {
@@ -668,10 +824,10 @@ namespace TaskbarMonitor
                     if (heightItem > Int32.MaxValue) heightItem = Int32.MaxValue;
                     var convertido = Convert.ToInt32(Math.Round(heightItem));
 
-                    points[i] = new Point(initialGraphPosition + i, maxH - convertido + y);
+                    points[i] = new Point(initialGraphPosition + (int)Math.Round(i * dpiScale), maxH - convertido + y);
                     i++;
                 }
-                points[i] = new Point(initialGraphPosition + i, maxH + y);
+                points[i] = new Point(initialGraphPosition + (int)Math.Round(i * dpiScale), maxH + y);
                 points[i + 1] = new Point(initialGraphPosition, maxH + y);
 
                 Brush brush = new SolidBrush(colors.ElementAt(w));
@@ -681,16 +837,6 @@ namespace TaskbarMonitor
 
 
             }
-        }
-
-        private static int GetTaskbarWidth()
-        {
-            return Screen.PrimaryScreen.Bounds.Width - Screen.PrimaryScreen.WorkingArea.Width;
-        }
-
-        private static int GetTaskbarHeight()
-        {
-            return Screen.PrimaryScreen.Bounds.Height - Screen.PrimaryScreen.WorkingArea.Height;
         }
 
         private void SystemWatcherControl_MouseEnter(object sender, EventArgs e)

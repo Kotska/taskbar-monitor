@@ -21,6 +21,7 @@ namespace TaskbarMonitor
         public Dictionary<string, CounterOptions> CounterOptions { get; set; }
         public int HistorySize { get; set; } = 50;
         public int PollTime { get; set; } = 3;
+        public float FontSize { get; set; } = 7f;
         public ThemeList ThemeType { get; set; } = ThemeList.AUTOMATIC;
 
         public bool EnableOnAllMonitors { get; set; } = true;
@@ -30,6 +31,7 @@ namespace TaskbarMonitor
         {
             opt.HistorySize = this.HistorySize;
             opt.PollTime = this.PollTime;
+            opt.FontSize = this.FontSize;
             opt.ThemeType = this.ThemeType;
             if(opt.CounterOptions == null)
                 opt.CounterOptions = new Dictionary<string, CounterOptions>();
@@ -140,6 +142,7 @@ namespace TaskbarMonitor
                 },
                 HistorySize = 40,
                 PollTime = 1,
+                FontSize = 7f,
                 ThemeType = ThemeList.AUTOMATIC,
                 EnableOnAllMonitors = true,
                 MonitorOptions = new Dictionary<string, MonitorOptions>()

@@ -84,6 +84,12 @@ namespace TaskbarMonitor.BLL
         [DllImport("user32.dll", EntryPoint = "SetParent")]
         internal static extern IntPtr SetParent(IntPtr windowHandle, IntPtr parentHandle);
 
+        [DllImport("user32.dll")]
+        internal static extern IntPtr GetParent(IntPtr windowHandle);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetDpiForWindow(IntPtr hWnd);
+
         [DllImport("user32.dll", SetLastError = true)]
         internal static extern uint GetWindowLong(IntPtr hWnd, GWLParameter nIndex);
 
@@ -217,6 +223,33 @@ namespace TaskbarMonitor.BLL
             }
 
             return new Rectangle(data.rc.left, data.rc.top, data.rc.right - data.rc.left, data.rc.bottom - data.rc.top);            
+        }
+
+        public static int GetWindowDpi(IntPtr handle)
+        {
+            if (handle == IntPtr.Zero)
+                return 96;
+
+            try
+            {
+                uint dpi = GetDpiForWindow(handle);
+                if (dpi > 0)
+                    return (int)dpi;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                // GetDpiForWindow is only available on Windows 10 1607 and later
+            }
+            catch (DllNotFoundException)
+            {
+            }
+
+            return 96;
+        }
+
+        public static float GetWindowDpiScale(IntPtr handle)
+        {
+            return GetWindowDpi(handle) / 96f;
         }
 
         public static Rectangle GetWindowSize(IntPtr handle)

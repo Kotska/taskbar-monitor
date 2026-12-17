@@ -103,6 +103,8 @@
             this.label8 = new System.Windows.Forms.Label();
             this.groupBox1 = new System.Windows.Forms.GroupBox();
             this.editPollTime = new System.Windows.Forms.NumericUpDown();
+            this.editFontSize = new System.Windows.Forms.NumericUpDown();
+            this.labelFontSize = new System.Windows.Forms.Label();
             this.label16 = new System.Windows.Forms.Label();
             this.tabPage2 = new System.Windows.Forms.TabPage();
             this.tabPage4 = new System.Windows.Forms.TabPage();
@@ -151,6 +153,7 @@
             this.panelCustomTheme.SuspendLayout();
             this.groupBox1.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.editPollTime)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.editFontSize)).BeginInit();
             this.tabPage2.SuspendLayout();
             this.tabPage4.SuspendLayout();
             this.groupBox6.SuspendLayout();
@@ -713,7 +716,7 @@
             this.groupBox5.Controls.Add(this.listThemeType);
             this.groupBox5.Controls.Add(this.label35);
             this.groupBox5.Font = new System.Drawing.Font("Calibri", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.groupBox5.Location = new System.Drawing.Point(0, 195);
+            this.groupBox5.Location = new System.Drawing.Point(0, 229);
             this.groupBox5.Name = "groupBox5";
             this.groupBox5.Size = new System.Drawing.Size(590, 187);
             this.groupBox5.TabIndex = 12;
@@ -962,13 +965,15 @@
             // groupBox1
             // 
             this.groupBox1.Controls.Add(this.editPollTime);
+            this.groupBox1.Controls.Add(this.editFontSize);
+            this.groupBox1.Controls.Add(this.labelFontSize);
             this.groupBox1.Controls.Add(this.label16);
             this.groupBox1.Controls.Add(this.label1);
             this.groupBox1.Controls.Add(this.editHistorySize);
             this.groupBox1.Controls.Add(this.label4);
             this.groupBox1.Location = new System.Drawing.Point(6, 46);
             this.groupBox1.Name = "groupBox1";
-            this.groupBox1.Size = new System.Drawing.Size(576, 126);
+            this.groupBox1.Size = new System.Drawing.Size(576, 160);
             this.groupBox1.TabIndex = 5;
             this.groupBox1.TabStop = false;
             this.groupBox1.Text = " Global Settings ";
@@ -996,6 +1001,46 @@
             0,
             0});
             this.editPollTime.ValueChanged += new System.EventHandler(this.editPollTime_ValueChanged);
+            // 
+            // editFontSize
+            // 
+            this.editFontSize.DecimalPlaces = 1;
+            this.editFontSize.Increment = new decimal(new int[] {
+            5,
+            0,
+            0,
+            65536});
+            this.editFontSize.Location = new System.Drawing.Point(177, 116);
+            this.editFontSize.Margin = new System.Windows.Forms.Padding(2);
+            this.editFontSize.Maximum = new decimal(new int[] {
+            24,
+            0,
+            0,
+            0});
+            this.editFontSize.Minimum = new decimal(new int[] {
+            4,
+            0,
+            0,
+            0});
+            this.editFontSize.Name = "editFontSize";
+            this.editFontSize.Size = new System.Drawing.Size(75, 22);
+            this.editFontSize.TabIndex = 8;
+            this.editFontSize.Value = new decimal(new int[] {
+            7,
+            0,
+            0,
+            0});
+            this.editFontSize.ValueChanged += new System.EventHandler(this.editFontSize_ValueChanged);
+            // 
+            // labelFontSize
+            // 
+            this.labelFontSize.AutoSize = true;
+            this.labelFontSize.Location = new System.Drawing.Point(18, 120);
+            this.labelFontSize.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
+            this.labelFontSize.Name = "labelFontSize";
+            this.labelFontSize.Size = new System.Drawing.Size(85, 14);
+            this.labelFontSize.TabIndex = 7;
+            this.labelFontSize.Text = "Font size (pt):";
             // 
             // label16
             // 
@@ -1394,6 +1439,7 @@
             this.panel1.ResumeLayout(false);
             this.panel1.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.editHistorySize)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.editFontSize)).EndInit();
             this.panelMenu.ResumeLayout(false);
             this.panel3.ResumeLayout(false);
             this.contextMenuStripReplicateSettings.ResumeLayout(false);
@@ -1531,6 +1577,8 @@
         private System.Windows.Forms.CheckBox chkMonitorEnabled;
         private System.Windows.Forms.Label label38;
         private System.Windows.Forms.Label label37;
+        private System.Windows.Forms.NumericUpDown editFontSize;
+        private System.Windows.Forms.Label labelFontSize;
         private System.Windows.Forms.ComboBox listMonitorPosition;
         private ScreenPositioning screenPositioning1;
         private System.Windows.Forms.Button buttonCancel;
